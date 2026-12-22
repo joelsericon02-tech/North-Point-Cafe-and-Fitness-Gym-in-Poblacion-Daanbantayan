@@ -1,0 +1,221 @@
+{
+  "entities": {
+    "Booking": {
+      "title": "Booking",
+      "description": "A customer booking or request submitted from the North Point Cafe and Fitness Gym website (tour/membership inquiry, class reservation, or cafe pickup order).",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["tour", "class", "cafe_order"],
+          "description": "Category of customer booking."
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Customer full name or pickup name."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional customer email address (required for tour inquiries)."
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional customer phone number."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Short summary of the booking (plan, class name, or drink list)."
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Additional booking details such as notes, coach, or pickup window."
+        },
+        "totalPhp": {
+          "type": "number",
+          "description": "Optional order or pass total in Philippine Pesos (PHP)."
+        },
+        "paymentOption": {
+          "type": "string",
+          "enum": ["down_payment_50", "full_payment"],
+          "description": "Whether the customer selected a 50% down payment or full payment."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["gcash", "maya", "bank_transfer", "cash"],
+          "description": "Selected payment method."
+        },
+        "downPaymentPhp": {
+          "type": "number",
+          "description": "Amount due upfront in PHP (50% of total for down payment, or 100% for full payment)."
+        },
+        "remainingBalancePhp": {
+          "type": "number",
+          "description": "Remaining balance due on arrival/pickup in PHP."
+        },
+        "paymentReference": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional reference number for GCash, Maya, or Bank Transfer verification."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "confirmed", "completed", "cancelled"],
+          "description": "Current handling status managed by the owner/admin."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the booking was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the booking status was last updated."
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the signed-in customer who submitted the booking (required on create; optional only for legacy records)."
+        }
+      },
+      "required": ["type", "customerName", "summary", "status", "createdAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Owner-approved marker document granting staff access to view and confirm customer bookings.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Verified email address of the approved staff member."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Display name of the approved staff member."
+        },
+        "approvedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the primary owner who approved access."
+        },
+        "approvedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when staff access was granted."
+        }
+      },
+      "required": ["email", "approvedBy", "approvedAt"]
+    },
+    "AccessRequest": {
+      "title": "AccessRequest",
+      "description": "A request submitted by a signed-in user asking the website owner for permission to access the Owner Portal.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the requester (must match document ID)."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Verified email address of the requester."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Display name of the requester."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Short reason why the requester needs owner portal access."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "declined"],
+          "description": "Current approval state controlled by the primary owner."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the request was submitted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the request was approved or declined."
+        }
+      },
+      "required": ["userId", "email", "displayName", "status", "createdAt"]
+    },
+    "OwnerGateStatus": {
+      "title": "OwnerGateStatus",
+      "description": "Public boolean status indicating whether the owner has enabled a security password gate for Owner Login (contains no secrets).",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["enabled", "updatedAt"]
+    },
+    "OwnerGateAdminConfig": {
+      "title": "OwnerGateAdminConfig",
+      "description": "Primary-owner-only pointer to the active derived passcode hash ID so the owner can rotate or remove the password cleanly.",
+      "type": "object",
+      "properties": {
+        "activeHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["activeHash", "updatedAt"]
+    },
+    "OwnerPasscode": {
+      "title": "OwnerPasscode",
+      "description": "Non-listable marker document whose ID is the PBKDF2-SHA256 derived hash of the owner's security password.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["enabled", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Stores customer tour requests, class reservations, and cafe pickup orders."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Staff allowlist managed strictly by the primary owner account."
+    },
+    "/accessRequests/{userId}": {
+      "schema": { "$ref": "#/entities/AccessRequest" },
+      "description": "Pending and resolved requests from users asking the owner for Owner Portal access."
+    },
+    "/settings/ownerGate": {
+      "schema": { "$ref": "#/entities/OwnerGateStatus" },
+      "description": "Public status flag indicating whether an owner security password is enabled."
+    },
+    "/ownerGateAdmin/config": {
+      "schema": { "$ref": "#/entities/OwnerGateAdminConfig" },
+      "description": "Primary-owner-only reference to the active passcode hash."
+    },
+    "/ownerPasscodes/{passcodeHash}": {
+      "schema": { "$ref": "#/entities/OwnerPasscode" },
+      "description": "Non-listable passcode hash verification document."
+    }
+  }
+}

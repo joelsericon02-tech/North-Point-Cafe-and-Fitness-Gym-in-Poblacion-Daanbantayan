@@ -1,0 +1,8 @@
+{
+  "name": "Remix North Point Cafe and Fitness Gym",
+  "description": "Strength training, recovery studio, and specialty coffee kitchen under one architectural roof.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

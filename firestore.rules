@@ -1,0 +1,294 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string
+        && id.size() > 0
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isPrimaryOwner() {
+      return isVerifiedUser() && request.auth.token.email == 'joelsericon02@gmail.com';
+    }
+
+    function isAdmin() {
+      return isPrimaryOwner()
+        || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isBookingOwner(data) {
+      return isSignedIn()
+        && ('userId' in data)
+        && data.userId == request.auth.uid;
+    }
+
+    // --- Validation Helpers ---
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidOptionalUid(data, key) {
+      return !(key in data) || (
+        data[key] is string
+        && data[key].size() > 0
+        && data[key].size() <= 128
+        && data[key].matches('^[a-zA-Z0-9_\\-]+$')
+      );
+    }
+
+    function isValidOptionalNumber(data, key, minVal, maxVal) {
+      return !(key in data) || (
+        (data[key] is int || data[key] is float)
+        && data[key] >= minVal
+        && data[key] <= maxVal
+      );
+    }
+
+    function isValidOptionalTimestamp(data, key) {
+      return !(key in data) || data[key] is timestamp;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll(['type', 'customerName', 'summary', 'status', 'createdAt'])
+        && data.keys().hasOnly([
+          'type',
+          'customerName',
+          'email',
+          'phone',
+          'summary',
+          'details',
+          'totalPhp',
+          'paymentOption',
+          'paymentMethod',
+          'downPaymentPhp',
+          'remainingBalancePhp',
+          'paymentReference',
+          'status',
+          'createdAt',
+          'updatedAt',
+          'userId'
+        ])
+        && data.type in ['tour', 'class', 'cafe_order']
+        && data.customerName is string
+        && data.customerName.size() >= 1
+        && data.customerName.size() <= 100
+        && data.summary is string
+        && data.summary.size() >= 1
+        && data.summary.size() <= 200
+        && data.status in ['new', 'confirmed', 'completed', 'cancelled']
+        && data.createdAt is timestamp
+        && isValidOptionalString(data, 'email', 120)
+        && isValidOptionalString(data, 'phone', 40)
+        && isValidOptionalString(data, 'details', 1000)
+        && isValidOptionalNumber(data, 'totalPhp', 0, 1000000)
+        && (!('paymentOption' in data) || data.paymentOption in ['down_payment_50', 'full_payment'])
+        && (!('paymentMethod' in data) || data.paymentMethod in ['gcash', 'maya', 'bank_transfer', 'cash'])
+        && isValidOptionalNumber(data, 'downPaymentPhp', 0, 1000000)
+        && isValidOptionalNumber(data, 'remainingBalancePhp', 0, 1000000)
+        && (
+          !('downPaymentPhp' in data)
+          || !('totalPhp' in data)
+          || data.downPaymentPhp <= data.totalPhp
+        )
+        && (
+          !('remainingBalancePhp' in data)
+          || !('totalPhp' in data)
+          || data.remainingBalancePhp <= data.totalPhp
+        )
+        && isValidOptionalString(data, 'paymentReference', 80)
+        && isValidOptionalTimestamp(data, 'updatedAt')
+        && isValidOptionalUid(data, 'userId');
+    }
+
+    function isValidAdminRole(data) {
+      return data.keys().hasAll(['email', 'approvedBy', 'approvedAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'approvedBy', 'approvedAt'])
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 120
+        && isValidOptionalString(data, 'displayName', 100)
+        && data.approvedBy is string
+        && data.approvedBy.size() > 0
+        && data.approvedBy.size() <= 128
+        && data.approvedBy.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.approvedAt is timestamp;
+    }
+
+    function isValidAccessRequest(data) {
+      return data.keys().hasAll(['userId', 'email', 'displayName', 'status', 'createdAt'])
+        && data.keys().hasOnly([
+          'userId',
+          'email',
+          'displayName',
+          'note',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId.size() > 0
+        && data.userId.size() <= 128
+        && data.userId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 120
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 100
+        && isValidOptionalString(data, 'note', 300)
+        && data.status in ['pending', 'approved', 'declined']
+        && data.createdAt is timestamp
+        && isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    // --- Owner-Managed Staff Allowlist ---
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (
+        isPrimaryOwner() || (isSignedIn() && request.auth.uid == userId)
+      );
+      allow list: if isPrimaryOwner();
+
+      allow create: if isPrimaryOwner()
+        && isValidId(userId)
+        && isValidAdminRole(incoming())
+        && incoming().approvedBy == request.auth.uid
+        && incoming().approvedAt == request.time;
+
+      allow update: if false;
+      allow delete: if isPrimaryOwner() && isValidId(userId);
+    }
+
+    // --- Access Requests for Owner Portal ---
+    match /accessRequests/{userId} {
+      allow get: if isValidId(userId) && (
+        isPrimaryOwner() || (isSignedIn() && request.auth.uid == userId)
+      );
+      allow list: if isPrimaryOwner();
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidAccessRequest(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && !('updatedAt' in incoming());
+
+      allow update: if isPrimaryOwner()
+        && isValidId(userId)
+        && isValidAccessRequest(incoming())
+        && incoming().userId == existing().userId
+        && incoming().email == existing().email
+        && incoming().displayName == existing().displayName
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().status in ['approved', 'declined']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && (
+          incoming().status != 'approved'
+          || existsAfter(/databases/$(database)/documents/admins/$(userId))
+        );
+
+      allow delete: if isValidId(userId) && (
+        isPrimaryOwner() || (isSignedIn() && request.auth.uid == userId)
+      );
+    }
+
+    // --- Customer Bookings ---
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && (isAdmin() || isBookingOwner(existing()));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isValidId(bookingId)
+        && isValidBooking(incoming())
+        && incoming().status == 'new'
+        && incoming().createdAt == request.time
+        && !('updatedAt' in incoming())
+        && ('userId' in incoming())
+        && incoming().userId == request.auth.uid;
+
+      allow update: if isAdmin()
+        && isValidId(bookingId)
+        && isValidBooking(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().type == existing().type
+        && (
+          (!('userId' in existing()) && !('userId' in incoming()))
+          || (('userId' in existing()) && ('userId' in incoming()) && incoming().userId == existing().userId)
+        )
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    // --- Owner Security Password Gate ---
+    function isValidHashId(id) {
+      return id is string && id.size() == 64 && id.matches('^[a-f0-9]{64}$');
+    }
+
+    // Public status flag only (contains NO password and NO hash)
+    match /settings/ownerGate {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isPrimaryOwner()
+        && incoming().keys().hasAll(['enabled', 'updatedAt'])
+        && incoming().keys().hasOnly(['enabled', 'updatedAt'])
+        && incoming().enabled is bool
+        && incoming().updatedAt == request.time;
+      allow delete: if isPrimaryOwner();
+    }
+
+    // Private owner-only pointer to the active hash ID for rotation/removal
+    match /ownerGateAdmin/config {
+      allow get: if isPrimaryOwner();
+      allow list: if false;
+      allow create, update: if isPrimaryOwner()
+        && incoming().keys().hasAll(['activeHash', 'updatedAt'])
+        && incoming().keys().hasOnly(['activeHash', 'updatedAt'])
+        && isValidHashId(incoming().activeHash)
+        && incoming().updatedAt == request.time;
+      allow delete: if isPrimaryOwner();
+    }
+
+    // Non-listable PBKDF2-derived hash lookup (exact 64-hex document ID required)
+    match /ownerPasscodes/{passcodeHash} {
+      allow get: if isValidHashId(passcodeHash);
+      allow list: if false;
+      allow create: if isPrimaryOwner()
+        && isValidHashId(passcodeHash)
+        && incoming().keys().hasAll(['enabled', 'createdAt'])
+        && incoming().keys().hasOnly(['enabled', 'createdAt'])
+        && incoming().enabled == true
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isPrimaryOwner() && isValidHashId(passcodeHash);
+    }
+  }
+}
